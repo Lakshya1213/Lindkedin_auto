@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { NextResponse } from "next/server";
-import { loadWorkspace, recordUpload, saveWorkspace } from "../../../lib/workspace";
+import { getCurrentWorkspaceId, loadWorkspace, recordUpload, saveWorkspace } from "../../../lib/workspace";
 
 export const dynamic = "force-dynamic";
 
@@ -15,17 +15,18 @@ export async function POST(request: Request) {
   }
 
   const id = crypto.randomUUID();
+  const workspaceId = await getCurrentWorkspaceId();
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
-  const objectKey = `demo-workspace/knowledge/${id}-${safeName}`;
+  const objectKey = `${encodeURIComponent(workspaceId)}/knowledge/${id}-${safeName}`;
   const files = (env as unknown as { FILES: R2Bucket }).FILES;
   await files.put(objectKey, await file.arrayBuffer(), {
     httpMetadata: { contentType: file.type || "application/octet-stream" },
-    customMetadata: { originalName: file.name, workspaceId: "demo-workspace" },
+    customMetadata: { originalName: file.name, workspaceId },
   });
-  await recordUpload({ id, objectKey, filename: file.name, contentType: file.type || "application/octet-stream", size: file.size });
+  await recordUpload({ id, objectKey, filename: file.name, contentType: file.type || "application/octet-stream", size: file.size }, workspaceId);
 
-  const data = await loadWorkspace();
+  const data = await loadWorkspace(workspaceId);
   data.sources = [{ id, name: file.name, type: file.type.includes("pdf") ? "PDF" : "Document", status: "Indexed" }, ...data.sources];
-  await saveWorkspace(data);
+  await saveWorkspace(data, workspaceId);
   return NextResponse.json(data);
 }
