@@ -17,7 +17,8 @@ export async function POST(request: Request) {
     try {
       generated = await generateWithOpenAI(data, requestedTheme?.name ?? "Customer insight");
       provider = "OpenAI";
-    } catch {
+    } catch (err) {
+      console.error("OpenAI generation failed:", err);
       generated = fallbackIdeas(data, requestedTheme?.name ?? "Customer insight");
     }
   } else {
@@ -30,25 +31,64 @@ export async function POST(request: Request) {
 }
 
 async function generateWithOpenAI(data: Awaited<ReturnType<typeof loadWorkspace>>, theme: string): Promise<Idea[]> {
-  const response = await fetch("https://api.openai.com/v1/responses", {
+  const baseUrl = (env as Record<string, string>).OPENAI_BASE_URL?.trim() || "https://api.openai.com/v1";
+  const isCustomResponses = baseUrl.includes("api.openai.com") && !baseUrl.includes("chat/completions");
+  const url = isCustomResponses ? `${baseUrl.replace(/\/$/, "")}/responses` : `${baseUrl.replace(/\/$/, "")}/chat/completions`;
+
+  const body = isCustomResponses
+    ? {
+        model: env.OPENAI_MODEL ?? "gpt-5.4-mini",
+        input: [
+          { role: "system", content: "You are a B2B LinkedIn content strategist. Return only valid JSON. Never invent customer facts, founder experiences, quotes, metrics, or trends. Use only the supplied brief. Create distinct founder and company angles." },
+          { role: "user", content: `Create exactly 4 content ideas as a JSON array. Each object needs identity (Founder or Company), format (Text, Image, Document, or Multi-image), hook, angle, evidence, and cta. Theme: ${theme}. Positioning: ${data.brief.positioning}. Audience: ${data.brief.audience}. Founder voice: ${data.brief.founderVoice}. Company voice: ${data.brief.companyVoice}. Approved proof: ${data.brief.proof.join("; ")}. Blocked language: ${data.brief.banned.join("; ")}.` },
+        ],
+        max_output_tokens: 1800,
+      }
+    : {
+        model: env.OPENAI_MODEL ?? "gpt-4o-mini",
+        messages: [
+          { role: "system", content: "You are a B2B LinkedIn content strategist. Return only valid JSON. Never invent customer facts, founder experiences, quotes, metrics, or trends. Use only the supplied brief. Create distinct founder and company angles." },
+          { role: "user", content: `Create exactly 4 content ideas as a JSON array. Each object needs identity (Founder or Company), format (Text, Image, Document, or Multi-image), hook, angle, evidence, and cta. Theme: ${theme}. Positioning: ${data.brief.positioning}. Audience: ${data.brief.audience}. Founder voice: ${data.brief.founderVoice}. Company voice: ${data.brief.companyVoice}. Approved proof: ${data.brief.proof.join("; ")}. Blocked language: ${data.brief.banned.join("; ")}.` },
+        ],
+        max_tokens: 1800,
+        response_format: { type: "json_object" }
+      };
+
+  const response = await fetch(url, {
     method: "POST",
     headers: { "authorization": `Bearer ${env.OPENAI_API_KEY}`, "content-type": "application/json" },
-    body: JSON.stringify({
-      model: env.OPENAI_MODEL ?? "gpt-5.4-mini",
-      input: [
-        { role: "system", content: "You are a B2B LinkedIn content strategist. Return only valid JSON. Never invent customer facts, founder experiences, quotes, metrics, or trends. Use only the supplied brief. Create distinct founder and company angles." },
-        { role: "user", content: `Create exactly 4 content ideas as a JSON array. Each object needs identity (Founder or Company), format (Text, Image, Document, or Multi-image), hook, angle, evidence, and cta. Theme: ${theme}. Positioning: ${data.brief.positioning}. Audience: ${data.brief.audience}. Founder voice: ${data.brief.founderVoice}. Company voice: ${data.brief.companyVoice}. Approved proof: ${data.brief.proof.join("; ")}. Blocked language: ${data.brief.banned.join("; ")}.` },
-      ],
-      max_output_tokens: 1800,
-    }),
+    body: JSON.stringify(body),
   });
-  if (!response.ok) throw new Error(`OpenAI request failed: ${response.status}`);
-  const result = await response.json() as { output?: { content?: { type?: string; text?: string }[] }[] };
-  const text = result.output?.flatMap(item => item.content ?? []).find(content => content.type === "output_text")?.text;
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`OpenAI request failed (${response.status}): ${errorText.slice(0, 200)}`);
+  }
+
+  let text = "";
+  if (isCustomResponses) {
+    const result = await response.json() as { output?: { content?: { type?: string; text?: string }[] }[] };
+    text = result.output?.flatMap(item => item.content ?? []).find(content => content.type === "output_text")?.text ?? "";
+  } else {
+    const result = await response.json() as { choices?: { message?: { content?: string } }[] };
+    text = result.choices?.[0]?.message?.content ?? "";
+  }
+
   if (!text) throw new Error("No generated content returned");
   const cleaned = text.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
-  const parsed = JSON.parse(cleaned) as Omit<Idea, "id" | "theme" | "status">[];
-  return parsed.slice(0, 4).map(item => ({ ...item, id: crypto.randomUUID(), theme, status: "Proposed" }));
+  const parsed = JSON.parse(cleaned);
+  let ideasArray: any[] = [];
+  if (Array.isArray(parsed)) {
+    ideasArray = parsed;
+  } else if (parsed && typeof parsed === "object") {
+    const key = Object.keys(parsed).find(k => Array.isArray(parsed[k]));
+    if (key) {
+      ideasArray = parsed[key];
+    } else {
+      ideasArray = [parsed];
+    }
+  }
+  return ideasArray.slice(0, 4).map(item => ({ ...item, id: crypto.randomUUID(), theme, status: "Proposed" }));
 }
 
 function fallbackIdeas(data: Awaited<ReturnType<typeof loadWorkspace>>, theme: string): Idea[] {

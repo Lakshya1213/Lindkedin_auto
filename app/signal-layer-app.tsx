@@ -34,11 +34,11 @@ function StatusPill({ status }: { status: Post["status"] }) {
   return <span className={`status-pill status-${status.toLowerCase().replaceAll(" ", "-")}`}>{status}</span>;
 }
 
-function AppHeader({ title, onCreate, userName }: { title: string; onCreate: () => void; userName: string }) {
+function AppHeader({ title, onCreate, userName, workspaceName }: { title: string; onCreate: () => void; userName: string; workspaceName: string }) {
   return (
     <header className="topbar">
       <div>
-        <p className="eyebrow">Northstar Labs · {userName}</p>
+        <p className="eyebrow">{workspaceName} · {userName}</p>
         <h1>{title}</h1>
       </div>
       <div className="topbar-actions">
@@ -82,17 +82,18 @@ function Sidebar({ tab, setTab, setupProgress, userName }: { tab: Tab; setTab: (
   );
 }
 
-function Overview({ data, setTab, approvePost, requestRevision }: { data: WorkspaceData; setTab: (t: Tab) => void; approvePost: (id: string) => void; requestRevision: (id: string) => void }) {
+function Overview({ data, setTab, approvePost, requestRevision, userName }: { data: WorkspaceData; setTab: (t: Tab) => void; approvePost: (id: string) => void; requestRevision: (id: string) => void; userName: string }) {
   const pending = data.posts.filter((post) => post.status === "Needs approval");
   const published = data.posts.filter((post) => post.status === "Published");
   const totalImpressions = published.reduce((sum, p) => sum + (p.metrics?.impressions ?? 0), 0);
   const totalReactions = published.reduce((sum, p) => sum + (p.metrics?.reactions ?? 0), 0);
   const totalComments = published.reduce((sum, p) => sum + (p.metrics?.comments ?? 0), 0);
   const featured = pending[0];
+  const firstName = userName.split(" ")[0] || userName;
   return (
     <div className="page-stack overview-page">
       <section className="welcome-row">
-        <div><h2>Good morning, Aditi.</h2><p>Your content engine is on track. Two posts need your review.</p></div>
+        <div><h2>Good morning, {firstName}.</h2><p>Your content engine is on track. Two posts need your review.</p></div>
         <div className="date-chip">Jul 11 – Jul 17 <span>⌄</span></div>
       </section>
 
@@ -353,7 +354,16 @@ export function SignalLayerApp({ user }: { user: { name: string; email: string }
   const [generating, setGenerating] = useState(false);
   const [toast, setToast] = useState("");
   const [loaded, setLoaded] = useState(false);
-  const userName = user?.name?.split("@")[0] || "Aditi Gupta";
+  const extractNameFromUrl = (url: string) => {
+    try {
+      const segments = new URL(url).pathname.split('/').filter(Boolean);
+      const last = segments[segments.length - 1] || "";
+      return last.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+    } catch {
+      return "Aditi Gupta";
+    }
+  };
+  const userName = user?.name?.split("@")[0] || (data.workspace.founderLinkedInUrl ? extractNameFromUrl(data.workspace.founderLinkedInUrl) : "Aditi Gupta");
 
   const refreshIntegration = async () => { try { const response = await fetch("/api/integrations/linkedin"); if (response.ok) setIntegration(await response.json() as IntegrationStatus); } catch { /* status remains unavailable */ } };
   useEffect(() => { Promise.all([fetch("/api/workspace").then(async r => r.ok ? await r.json() as WorkspaceData : Promise.reject()), fetch("/api/integrations/linkedin").then(async r => r.ok ? await r.json() as IntegrationStatus : Promise.reject())]).then(([workspace, status]) => { setData(workspace); setIntegration(status); }).catch(() => undefined).finally(() => setLoaded(true)); }, []);
@@ -380,7 +390,7 @@ export function SignalLayerApp({ user }: { user: { name: string; email: string }
   const publishPost = async (postId: string) => { try { const response = await fetch("/api/integrations/linkedin/publish", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ postId }) }); const result = await response.json() as { data?: WorkspaceData; error?: string }; if (!response.ok || !result.data) throw new Error(result.error ?? "Publishing failed"); setData(result.data); notify("Post published to LinkedIn."); } catch (error) { notify(error instanceof Error ? error.message : "Publishing failed."); setTab("Settings"); } };
 
   const current = useMemo(() => {
-    if (tab === "Overview") return <Overview data={data} setTab={setTab} approvePost={approvePost} requestRevision={requestRevision} />;
+    if (tab === "Overview") return <Overview data={data} setTab={setTab} approvePost={approvePost} requestRevision={requestRevision} userName={userName} />;
     if (tab === "Strategy") return <Strategy data={data} toggleTheme={toggleTheme} approveStrategy={approveStrategy} />;
     if (tab === "Content") return <Content data={data} approvePost={approvePost} requestRevision={requestRevision} rejectPost={rejectPost} approveIdea={approveIdea} rejectIdea={rejectIdea} generateIdeas={generateIdeas} editPost={setEditingPost} publishPost={publishPost} generating={generating} />;
     if (tab === "Calendar") return <Calendar data={data} />;
@@ -390,5 +400,5 @@ export function SignalLayerApp({ user }: { user: { name: string; email: string }
     return <Settings data={data} integration={integration} refreshIntegration={refreshIntegration} configureOrganization={configureOrganization} syncLinkedIn={syncLinkedIn} startOnboarding={() => setOnboarding(true)} />;
   }, [tab, data, integration, generating]);
 
-  return <div className={`app-shell ${loaded ? "loaded" : ""}`}><Sidebar tab={tab} setTab={setTab} setupProgress={data.workspace.setupProgress} userName={userName} /><main><AppHeader title={tab} onCreate={() => setDrawer(true)} userName={userName} />{current}</main><CreateDrawer open={drawer} close={() => setDrawer(false)} createPost={createPost} themes={data.themes} /><OnboardingModal open={onboarding || !data.workspace.onboardingComplete} close={() => setOnboarding(false)} data={data} complete={completeOnboarding} /><EditPostDrawer post={editingPost} close={() => setEditingPost(null)} save={savePostEdit} />{toast && <div className="toast"><span>✓</span>{toast}</div>}</div>;
+  return <div className={`app-shell ${loaded ? "loaded" : ""}`}><Sidebar tab={tab} setTab={setTab} setupProgress={data.workspace.setupProgress} userName={userName} /><main><AppHeader title={tab} onCreate={() => setDrawer(true)} userName={userName} workspaceName={data.workspace.name || "Northstar Labs"} />{current}</main><CreateDrawer open={drawer} close={() => setDrawer(false)} createPost={createPost} themes={data.themes} /><OnboardingModal open={onboarding || !data.workspace.onboardingComplete} close={() => setOnboarding(false)} data={data} complete={completeOnboarding} /><EditPostDrawer post={editingPost} close={() => setEditingPost(null)} save={savePostEdit} />{toast && <div className="toast"><span>✓</span>{toast}</div>}</div>;
 }
