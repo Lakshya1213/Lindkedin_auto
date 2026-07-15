@@ -34,11 +34,11 @@ function StatusPill({ status }: { status: Post["status"] }) {
   return <span className={`status-pill status-${status.toLowerCase().replaceAll(" ", "-")}`}>{status}</span>;
 }
 
-function AppHeader({ title, onCreate, userName, workspaceName }: { title: string; onCreate: () => void; userName: string; workspaceName: string }) {
+function AppHeader({ title, onCreate, userName }: { title: string; onCreate: () => void; userName: string }) {
   return (
     <header className="topbar">
       <div>
-        <p className="eyebrow">{workspaceName} · {userName}</p>
+        <p className="eyebrow">{userName}</p>
         <h1>{title}</h1>
       </div>
       <div className="topbar-actions">
@@ -292,7 +292,7 @@ async function exportContactsXlsx(contacts: Contact[]) {
   XLSX.writeFile(workbook, "signallayer-contacts.xlsx");
 }
 
-function Knowledge({ data, uploadSource, saveBrief, approveBrief, startOnboarding }: { data: WorkspaceData; uploadSource: (file: File) => void; saveBrief: (brief: WorkspaceData["brief"]) => void; approveBrief: () => void; startOnboarding: () => void }) {
+function Knowledge({ data, uploadSource, saveBrief, approveBrief, startOnboarding, integration, setTab }: { data: WorkspaceData; uploadSource: (file: File) => void; saveBrief: (brief: WorkspaceData["brief"]) => void; approveBrief: () => void; startOnboarding: () => void; integration: IntegrationStatus | null; setTab: (tab: Tab) => void }) {
   const [dragging, setDragging] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(data.brief);
@@ -304,7 +304,16 @@ function Knowledge({ data, uploadSource, saveBrief, approveBrief, startOnboardin
       <section className="section-intro"><div><span className="section-kicker">Business knowledge · Brief v{data.brief.version}</span><h2>The truth your content is allowed to use.</h2><p>Review positioning, voice and sources. SignalLayer never invents customer stories or founder experiences.</p></div><div className="content-toolbar"><button className="secondary-button" onClick={startOnboarding}>Update business context</button><button className="primary-button compact" onClick={approveBrief} disabled={data.workspace.briefApproved}>{data.workspace.briefApproved ? "✓ Brief approved" : "Approve brief"}</button></div></section>
       <section className="knowledge-grid">
         <article className="panel brief-panel"><div className="panel-heading"><div><span className="section-kicker">{data.workspace.briefApproved ? "Approved brief" : "Brief awaiting approval"}</span><h3>{data.workspace.name}</h3></div><button className="text-button" onClick={() => { setDraft(data.brief); setEditing(!editing); }}>{editing ? "Cancel" : "Edit"}</button></div>{editing ? <div className="brief-form"><label>Positioning</label><textarea value={draft.positioning} onChange={e => update("positioning", e.target.value)} /><label>Primary audience</label><textarea value={draft.audience} onChange={e => update("audience", e.target.value)} /><div className="voice-columns"><div><IdentityBadge identity="Founder" /><textarea value={draft.founderVoice} onChange={e => update("founderVoice", e.target.value)} /></div><div><IdentityBadge identity="Company" /><textarea value={draft.companyVoice} onChange={e => update("companyVoice", e.target.value)} /></div></div><label>Preferred language</label><input value={draft.preferredLanguage} onChange={e => update("preferredLanguage", e.target.value)} /><button className="primary-button compact" onClick={submit}>Save new brief version</button></div> : <><label>Positioning</label><p>{data.brief.positioning}</p><label>Primary audience</label><p>{data.brief.audience}</p><div className="voice-columns"><div><IdentityBadge identity="Founder" /><p>{data.brief.founderVoice}</p></div><div><IdentityBadge identity="Company" /><p>{data.brief.companyVoice}</p></div></div><label>Preferred language</label><p>{data.brief.preferredLanguage}</p><label>Approved proof</label><div className="chip-list">{data.brief.proof.map(item => <span key={item}>✓ {item}</span>)}</div><label>Required vocabulary</label><div className="chip-list">{data.brief.requiredVocabulary.map(item => <span key={item}>{item}</span>)}</div><label>Blocked language</label><div className="chip-list blocked">{data.brief.banned.map(item => <span key={item}>{item}</span>)}</div></>}</article>
-        <aside className="panel sources-panel"><div className="panel-heading"><div><span className="section-kicker">Sources</span><h3>{data.sources.length} connected</h3></div></div><label className={`upload-zone ${dragging ? "dragging" : ""}`} onDragEnter={() => setDragging(true)} onDragLeave={() => setDragging(false)}><input type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.md" onChange={handle} /><b>＋ Add a knowledge source</b><span>PDF, DOCX, PPTX, TXT or Markdown</span></label>{data.sources.map(source => <div className="source-row" key={source.id}><span className="file-mark">{source.type.slice(0, 1)}</span><div><b>{source.name}</b><small>{source.type}</small></div><span className="source-status">✓ {source.status}</span></div>)}<hr /><div className="connection-card"><span className="linkedin-mark">in</span><div><b>LinkedIn connection</b><small>Demo data is active</small></div><button>Configure</button></div><p className="connection-help">Live publishing requires a LinkedIn developer app and approved Community Management permissions.</p></aside>
+        <aside className="panel sources-panel"><div className="panel-heading"><div><span className="section-kicker">Sources</span><h3>{data.sources.length} connected</h3></div></div><label className={`upload-zone ${dragging ? "dragging" : ""}`} onDragEnter={() => setDragging(true)} onDragLeave={() => setDragging(false)}><input type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.md" onChange={handle} /><b>＋ Add a knowledge source</b><span>PDF, DOCX, PPTX, TXT or Markdown</span></label>{data.sources.map(source => <div className="source-row" key={source.id}><span className="file-mark">{source.type.slice(0, 1)}</span><div><b>{source.name}</b><small>{source.type}</small></div><span className="source-status">✓ {source.status}</span></div>)}<hr />{integration?.connected ? (
+          <div className="connection-card"><span className="linkedin-mark">in</span><div><b>LinkedIn connection</b><small style={{ color: "#22c55e", fontWeight: "600" }}>Live mode active</small></div><button onClick={() => setTab("Settings")}>Manage</button></div>
+        ) : (
+          <div className="connection-card"><span className="linkedin-mark">in</span><div><b>LinkedIn connection</b><small>Demo data is active</small></div><button onClick={() => setTab("Settings")}>Configure</button></div>
+        )}
+        <p className="connection-help">
+          {integration?.connected
+            ? `Connected as ${integration.memberName}. Live publishing and comment syncing are enabled.`
+            : "Live publishing requires a LinkedIn developer app and approved Community Management permissions."}
+        </p></aside>
       </section>
     </div>
   );
@@ -363,7 +372,7 @@ export function SignalLayerApp({ user }: { user: { name: string; email: string }
       return "Aditi Gupta";
     }
   };
-  const userName = user?.name?.split("@")[0] || (data.workspace.founderLinkedInUrl ? extractNameFromUrl(data.workspace.founderLinkedInUrl) : "Aditi Gupta");
+  const userName = integration?.memberName || user?.name?.split("@")[0] || (data.workspace.founderLinkedInUrl ? extractNameFromUrl(data.workspace.founderLinkedInUrl) : "Aditi Gupta");
 
   const refreshIntegration = async () => { try { const response = await fetch("/api/integrations/linkedin"); if (response.ok) setIntegration(await response.json() as IntegrationStatus); } catch { /* status remains unavailable */ } };
   useEffect(() => { Promise.all([fetch("/api/workspace").then(async r => r.ok ? await r.json() as WorkspaceData : Promise.reject()), fetch("/api/integrations/linkedin").then(async r => r.ok ? await r.json() as IntegrationStatus : Promise.reject())]).then(([workspace, status]) => { setData(workspace); setIntegration(status); }).catch(() => undefined).finally(() => setLoaded(true)); }, []);
@@ -396,9 +405,9 @@ export function SignalLayerApp({ user }: { user: { name: string; email: string }
     if (tab === "Calendar") return <Calendar data={data} />;
     if (tab === "Performance") return <Performance data={data} approveRecommendations={approveRecommendations} />;
     if (tab === "Contacts") return <Contacts data={data} updateContact={updateContact} />;
-    if (tab === "Knowledge") return <Knowledge data={data} uploadSource={uploadSource} saveBrief={saveBrief} approveBrief={approveBrief} startOnboarding={() => setOnboarding(true)} />;
+    if (tab === "Knowledge") return <Knowledge data={data} uploadSource={uploadSource} saveBrief={saveBrief} approveBrief={approveBrief} startOnboarding={() => setOnboarding(true)} integration={integration} setTab={setTab} />;
     return <Settings data={data} integration={integration} refreshIntegration={refreshIntegration} configureOrganization={configureOrganization} syncLinkedIn={syncLinkedIn} startOnboarding={() => setOnboarding(true)} />;
   }, [tab, data, integration, generating]);
 
-  return <div className={`app-shell ${loaded ? "loaded" : ""}`}><Sidebar tab={tab} setTab={setTab} setupProgress={data.workspace.setupProgress} userName={userName} /><main><AppHeader title={tab} onCreate={() => setDrawer(true)} userName={userName} workspaceName={data.workspace.name || "Northstar Labs"} />{current}</main><CreateDrawer open={drawer} close={() => setDrawer(false)} createPost={createPost} themes={data.themes} /><OnboardingModal open={onboarding || !data.workspace.onboardingComplete} close={() => setOnboarding(false)} data={data} complete={completeOnboarding} /><EditPostDrawer post={editingPost} close={() => setEditingPost(null)} save={savePostEdit} />{toast && <div className="toast"><span>✓</span>{toast}</div>}</div>;
+  return <div className={`app-shell ${loaded ? "loaded" : ""}`}><Sidebar tab={tab} setTab={setTab} setupProgress={data.workspace.setupProgress} userName={userName} /><main><AppHeader title={tab} onCreate={() => setDrawer(true)} userName={userName} />{current}</main><CreateDrawer open={drawer} close={() => setDrawer(false)} createPost={createPost} themes={data.themes} /><OnboardingModal open={onboarding || !data.workspace.onboardingComplete} close={() => setOnboarding(false)} data={data} complete={completeOnboarding} /><EditPostDrawer post={editingPost} close={() => setEditingPost(null)} save={savePostEdit} />{toast && <div className="toast"><span>✓</span>{toast}</div>}</div>;
 }
