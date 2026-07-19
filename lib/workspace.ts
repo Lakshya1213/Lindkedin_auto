@@ -43,6 +43,17 @@ export async function ensureWorkspaceTables() {
     )`),
     db.prepare("CREATE INDEX IF NOT EXISTS oauth_states_expires_idx ON oauth_states(expires_at)"),
   ]);
+  
+  try {
+    await db.prepare("ALTER TABLE linkedin_connections ADD COLUMN member_picture TEXT").run();
+  } catch (e) {
+    // Column already exists
+  }
+  try {
+    await db.prepare("ALTER TABLE linkedin_connections ADD COLUMN member_email TEXT").run();
+  } catch (e) {
+    // Column already exists
+  }
 }
 
 export async function loadWorkspace(requestedWorkspaceId?: string): Promise<WorkspaceData> {

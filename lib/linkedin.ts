@@ -9,6 +9,8 @@ export type LinkedInConnection = {
   refreshTokenEncrypted: string | null;
   memberUrn: string;
   memberName: string | null;
+  memberPicture: string | null;
+  memberEmail: string | null;
   organizationUrn: string | null;
   scopes: string;
   expiresAt: number;
@@ -17,13 +19,13 @@ export type LinkedInConnection = {
 export async function getLinkedInConnection(workspaceId: string) {
   await ensureWorkspaceTables();
   const row = await env.DB.prepare(`SELECT workspace_id, access_token_encrypted, refresh_token_encrypted,
-    member_urn, member_name, organization_urn, scopes, expires_at
+    member_urn, member_name, member_picture, member_email, organization_urn, scopes, expires_at
     FROM linkedin_connections WHERE workspace_id = ?`).bind(workspaceId).first<{
       workspace_id: string; access_token_encrypted: string; refresh_token_encrypted: string | null;
-      member_urn: string; member_name: string | null; organization_urn: string | null; scopes: string; expires_at: number;
+      member_urn: string; member_name: string | null; member_picture: string | null; member_email: string | null; organization_urn: string | null; scopes: string; expires_at: number;
     }>();
   if (!row) return null;
-  return { workspaceId: row.workspace_id, accessTokenEncrypted: row.access_token_encrypted, refreshTokenEncrypted: row.refresh_token_encrypted, memberUrn: row.member_urn, memberName: row.member_name, organizationUrn: row.organization_urn, scopes: row.scopes, expiresAt: row.expires_at } satisfies LinkedInConnection;
+  return { workspaceId: row.workspace_id, accessTokenEncrypted: row.access_token_encrypted, refreshTokenEncrypted: row.refresh_token_encrypted, memberUrn: row.member_urn, memberName: row.member_name, memberPicture: row.member_picture, memberEmail: row.member_email, organizationUrn: row.organization_urn, scopes: row.scopes, expiresAt: row.expires_at } satisfies LinkedInConnection;
 }
 
 export async function publishLinkedInPost(connection: LinkedInConnection, post: Post) {

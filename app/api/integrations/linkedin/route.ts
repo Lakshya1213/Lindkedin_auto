@@ -15,6 +15,8 @@ export async function GET() {
     expired: Boolean(connection && connection.expiresAt <= Date.now()),
     memberName: connection?.memberName ?? null,
     memberUrn: connection?.memberUrn ?? null,
+    memberPicture: connection?.memberPicture ?? null,
+    memberEmail: connection?.memberEmail ?? null,
     organizationUrn: connection?.organizationUrn ?? null,
     scopes: connection?.scopes.split(" ").filter(Boolean) ?? [],
     expiresAt: connection?.expiresAt ?? null,

@@ -1,4 +1,4 @@
-export type Identity = "Founder" | "Company";
+export type Identity = "User" | "Founder" | "Company";
 export type PostStatus = "Needs approval" | "Scheduled" | "Published" | "Revision requested";
 
 export type Idea = {
@@ -41,6 +41,7 @@ export type Post = {
   qa?: { voice: boolean; claims: boolean; duplication: boolean; links: boolean };
   versions?: { id: string; body: string; note: string; createdAt: string }[];
   creativeSlides?: { heading: string; copy: string }[];
+  imageUrl?: string;
   linkedinPostUrn?: string;
   metrics?: { impressions: number; reactions: number; comments: number; saves: number };
 };

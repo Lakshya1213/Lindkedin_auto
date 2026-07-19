@@ -27,14 +27,14 @@ export async function GET(request: Request) {
   const token = await tokenResponse.json() as { access_token: string; expires_in: number; refresh_token?: string; scope?: string };
   const profileResponse = await fetch("https://api.linkedin.com/v2/userinfo", { headers: { authorization: `Bearer ${token.access_token}` } });
   if (!profileResponse.ok) return NextResponse.redirect(new URL("/?integration=linkedin-profile-failed", request.url));
-  const profile = await profileResponse.json() as { sub: string; name?: string };
+  const profile = await profileResponse.json() as { sub: string; name?: string; picture?: string; email?: string };
   await env.DB.prepare(`INSERT INTO linkedin_connections
-    (workspace_id, access_token_encrypted, refresh_token_encrypted, member_urn, member_name, organization_urn, scopes, expires_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?)
+    (workspace_id, access_token_encrypted, refresh_token_encrypted, member_urn, member_name, member_picture, member_email, organization_urn, scopes, expires_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)
     ON CONFLICT(workspace_id) DO UPDATE SET access_token_encrypted = excluded.access_token_encrypted,
       refresh_token_encrypted = excluded.refresh_token_encrypted, member_urn = excluded.member_urn,
-      member_name = excluded.member_name, scopes = excluded.scopes, expires_at = excluded.expires_at, updated_at = excluded.updated_at`)
+      member_name = excluded.member_name, member_picture = excluded.member_picture, member_email = excluded.member_email, scopes = excluded.scopes, expires_at = excluded.expires_at, updated_at = excluded.updated_at`)
     .bind(saved.workspace_id, await encryptToken(token.access_token), token.refresh_token ? await encryptToken(token.refresh_token) : null,
-      `urn:li:person:${profile.sub}`, profile.name ?? null, token.scope ?? env.LINKEDIN_SCOPES ?? "", Date.now() + token.expires_in * 1000, Date.now()).run();
+      `urn:li:person:${profile.sub}`, profile.name ?? null, profile.picture ?? null, profile.email ?? null, token.scope ?? env.LINKEDIN_SCOPES ?? "", Date.now() + token.expires_in * 1000, Date.now()).run();
   return NextResponse.redirect(new URL("/?integration=linkedin-connected", request.url));
 }
