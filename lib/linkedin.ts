@@ -1,7 +1,6 @@
-import { env } from "cloudflare:workers";
 import { Post } from "../app/data";
 import { decryptToken } from "./token-crypto";
-import { ensureWorkspaceTables } from "./workspace";
+import { getMongoDb } from "../db/mongo";
 
 export type LinkedInConnection = {
   workspaceId: string;
@@ -17,15 +16,21 @@ export type LinkedInConnection = {
 };
 
 export async function getLinkedInConnection(workspaceId: string) {
-  await ensureWorkspaceTables();
-  const row = await env.DB.prepare(`SELECT workspace_id, access_token_encrypted, refresh_token_encrypted,
-    member_urn, member_name, member_picture, member_email, organization_urn, scopes, expires_at
-    FROM linkedin_connections WHERE workspace_id = ?`).bind(workspaceId).first<{
-      workspace_id: string; access_token_encrypted: string; refresh_token_encrypted: string | null;
-      member_urn: string; member_name: string | null; member_picture: string | null; member_email: string | null; organization_urn: string | null; scopes: string; expires_at: number;
-    }>();
+  const db = await getMongoDb();
+  const row = await db.collection("linkedin_connections").findOne({ _id: workspaceId as any });
   if (!row) return null;
-  return { workspaceId: row.workspace_id, accessTokenEncrypted: row.access_token_encrypted, refreshTokenEncrypted: row.refresh_token_encrypted, memberUrn: row.member_urn, memberName: row.member_name, memberPicture: row.member_picture, memberEmail: row.member_email, organizationUrn: row.organization_urn, scopes: row.scopes, expiresAt: row.expires_at } satisfies LinkedInConnection;
+  return {
+    workspaceId: row._id as any,
+    accessTokenEncrypted: row.accessTokenEncrypted,
+    refreshTokenEncrypted: row.refreshTokenEncrypted,
+    memberUrn: row.memberUrn,
+    memberName: row.memberName,
+    memberPicture: row.memberPicture,
+    memberEmail: row.memberEmail,
+    organizationUrn: row.organizationUrn,
+    scopes: row.scopes,
+    expiresAt: row.expiresAt
+  } satisfies LinkedInConnection;
 }
 
 export async function publishLinkedInPost(connection: LinkedInConnection, post: Post) {
@@ -39,7 +44,7 @@ export async function publishLinkedInPost(connection: LinkedInConnection, post: 
     headers: {
       "authorization": `Bearer ${token}`,
       "content-type": "application/json",
-      "Linkedin-Version": env.LINKEDIN_API_VERSION ?? "202606",
+      "Linkedin-Version": process.env.LINKEDIN_API_VERSION ?? "202606",
       "X-Restli-Protocol-Version": "2.0.0",
     },
     body: JSON.stringify({

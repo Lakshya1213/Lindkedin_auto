@@ -1,7 +1,9 @@
-import { env } from "cloudflare:workers";
 import { NextResponse } from "next/server";
 import { Idea, Post, Identity } from "../../../data";
 import { loadWorkspace, saveWorkspace, getCurrentWorkspaceId } from "../../../../lib/workspace";
+import { getMongoDb } from "../../../../db/mongo";
+import fs from "fs";
+import path from "path";
 
 export const dynamic = "force-dynamic";
 
@@ -39,25 +41,25 @@ export async function POST(request: Request) {
     }
   }
 
-  // 2. Fetch knowledge base documents from R2
+  // 2. Fetch knowledge base documents from local storage
   let knowledgeContext = "";
   try {
-    const assets = await env.DB.prepare("SELECT object_key, filename FROM uploaded_assets WHERE workspace_id = ?")
-      .bind(workspaceId)
-      .all<{ object_key: string; filename: string }>();
+    const db = await getMongoDb();
+    const assetsList = await db.collection("uploaded_assets").find({ workspaceId }).toArray();
       
-    if (assets.results && assets.results.length > 0) {
-      for (const asset of assets.results) {
-        const fileObj = await env.FILES.get(asset.object_key);
-        if (fileObj) {
-          const content = await fileObj.text();
+    if (assetsList && assetsList.length > 0) {
+      for (const asset of assetsList) {
+        const baseName = asset.objectKey.split("/").pop();
+        const filePath = path.join(path.resolve("./uploads"), baseName);
+        if (fs.existsSync(filePath)) {
+          const content = fs.readFileSync(filePath, "utf8");
           const cleaned = content.replace(/\s+/g, " ").trim().slice(0, 1500);
           knowledgeContext += `\nDocument "${asset.filename}":\n${cleaned}\n`;
         }
       }
     }
   } catch (e) {
-    console.error("Could not fetch R2 documents context during generation:", e);
+    console.error("Could not fetch local documents context during generation:", e);
   }
 
   if (input.mode === "custom_post") {
@@ -72,10 +74,12 @@ export async function POST(request: Request) {
 
   let generated: Idea[];
   let provider: "OpenAI" | "Built-in fallback" = "Built-in fallback";
-  if (env.OPENAI_API_KEY) {
+  const openai_key = process.env.OPENAI_API_KEY;
+  if (openai_key) {
     try {
-      const connection = await env.DB.prepare("SELECT member_name FROM linkedin_connections WHERE workspace_id = ?").bind(workspaceId).first<{ member_name: string }>();
-      const userName = connection?.member_name || "Lakshya Rishi";
+      const db = await getMongoDb();
+      const connection = await db.collection("linkedin_connections").findOne({ _id: workspaceId as any });
+      const userName = connection?.memberName || "Lakshya Rishi";
       generated = await generateWithOpenAI(data, requestedTheme?.name ?? "Customer insight", websiteContext, knowledgeContext, userName);
       provider = "OpenAI";
     } catch (err) {
@@ -98,7 +102,8 @@ async function generateWithOpenAI(
   knowledgeContext: string,
   userName: string
 ): Promise<Idea[]> {
-  const baseUrl = (env as Record<string, string>).OPENAI_BASE_URL?.trim() || "https://api.openai.com/v1";
+  // Support for api.openai.com/v1/responses format
+  const baseUrl = process.env.OPENAI_BASE_URL?.trim() || "https://api.openai.com/v1";
   const isCustomResponses = baseUrl.includes("api.openai.com") && !baseUrl.includes("chat/completions");
   const url = isCustomResponses ? `${baseUrl.replace(/\/$/, "")}/responses` : `${baseUrl.replace(/\/$/, "")}/chat/completions`;
 
@@ -132,7 +137,7 @@ async function generateWithOpenAI(
 
   const body = isCustomResponses
     ? {
-        model: env.OPENAI_MODEL ?? "gpt-5.4-mini",
+        model: process.env.OPENAI_MODEL ?? "gpt-5.4-mini",
         input: [
           { role: "system", content: "You are a B2B LinkedIn content strategist. Return only valid JSON. Never invent customer facts, founder experiences, quotes, metrics, or trends. Use only the supplied brief and context documents. Create distinct user, founder and company angles." },
           { role: "user", content: promptContent },
@@ -140,7 +145,7 @@ async function generateWithOpenAI(
         max_output_tokens: 1800,
       }
     : {
-        model: env.OPENAI_MODEL ?? "gpt-4o-mini",
+        model: process.env.OPENAI_MODEL ?? "gpt-4o-mini",
         messages: [
           { role: "system", content: "You are a B2B LinkedIn content strategist. Return only valid JSON. Never invent customer facts, founder experiences, quotes, metrics, or trends. Use only the supplied brief and context documents. Create distinct user, founder and company angles." },
           { role: "user", content: promptContent },
@@ -151,7 +156,7 @@ async function generateWithOpenAI(
 
   const response = await fetch(url, {
     method: "POST",
-    headers: { "authorization": `Bearer ${env.OPENAI_API_KEY}`, "content-type": "application/json" },
+    headers: { "authorization": `Bearer ${process.env.OPENAI_API_KEY}`, "content-type": "application/json" },
     body: JSON.stringify(body),
   });
 
@@ -209,9 +214,10 @@ async function generateCustomPostWithAI(
   let improvedPrompt = "";
   let hook = "";
   
-  if (env.OPENAI_API_KEY) {
+  const openai_key = process.env.OPENAI_API_KEY;
+  if (openai_key) {
     try {
-      const baseUrl = (env as Record<string, string>).OPENAI_BASE_URL?.trim() || "https://api.openai.com/v1";
+      const baseUrl = process.env.OPENAI_BASE_URL?.trim() || "https://api.openai.com/v1";
       const isCustomResponses = baseUrl.includes("api.openai.com") && !baseUrl.includes("chat/completions");
       const url = isCustomResponses ? `${baseUrl.replace(/\/$/, "")}/responses` : `${baseUrl.replace(/\/$/, "")}/chat/completions`;
 
@@ -234,7 +240,7 @@ ${knowledgeContext ? `Use Knowledge Documents:\n${knowledgeContext}\n` : ""}`;
 
       const reqBody = isCustomResponses
         ? {
-            model: env.OPENAI_MODEL ?? "gpt-5.4-mini",
+            model: process.env.OPENAI_MODEL ?? "gpt-5.4-mini",
             input: [
               { role: "system", content: "You are a professional LinkedIn copywriter. Return ONLY valid JSON with 'improvedPrompt', 'hook', and 'body' keys." },
               { role: "user", content: promptContent },
@@ -242,7 +248,7 @@ ${knowledgeContext ? `Use Knowledge Documents:\n${knowledgeContext}\n` : ""}`;
             max_output_tokens: 1500,
           }
         : {
-            model: env.OPENAI_MODEL ?? "gpt-4o-mini",
+            model: process.env.OPENAI_MODEL ?? "gpt-4o-mini",
             messages: [
               { role: "system", content: "You are a professional LinkedIn copywriter. Return ONLY valid JSON with 'improvedPrompt', 'hook', and 'body' keys." },
               { role: "user", content: promptContent },
@@ -253,7 +259,7 @@ ${knowledgeContext ? `Use Knowledge Documents:\n${knowledgeContext}\n` : ""}`;
 
       const response = await fetch(url, {
         method: "POST",
-        headers: { "authorization": `Bearer ${env.OPENAI_API_KEY}`, "content-type": "application/json" },
+        headers: { "authorization": `Bearer ${openai_key}`, "content-type": "application/json" },
         body: JSON.stringify(reqBody),
       });
 

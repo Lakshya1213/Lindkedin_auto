@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+const env = process.env;
 import { NextResponse } from "next/server";
 import { Theme } from "../../../data";
 

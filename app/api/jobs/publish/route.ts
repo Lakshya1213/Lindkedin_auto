@@ -1,20 +1,28 @@
-import { env } from "cloudflare:workers";
 import { NextResponse } from "next/server";
 import { getLinkedInConnection, publishLinkedInPost } from "../../../../lib/linkedin";
 import { ensureWorkspaceTables, loadWorkspace, saveWorkspace } from "../../../../lib/workspace";
+import { getMongoDb } from "../../../../db/mongo";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  if (!env.CRON_SECRET || request.headers.get("authorization") !== `Bearer ${env.CRON_SECRET}`) {
+  const cron_secret = process.env.CRON_SECRET;
+  if (!cron_secret || request.headers.get("authorization") !== `Bearer ${cron_secret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  
   await ensureWorkspaceTables();
-  const rows = await env.DB.prepare("SELECT id FROM workspace_state").all<{ id: string }>();
+  const db = await getMongoDb();
+  
+  const rowsList = await db.collection("workspace_state").find({}, { projection: { _id: 1 } }).toArray();
+  const results = rowsList.map(doc => ({ id: doc._id.toString() }));
+  
   const result = { published: 0, held: 0, failed: 0 };
-  for (const row of rows.results) {
+  
+  for (const row of results) {
     const [data, connection] = await Promise.all([loadWorkspace(row.id), getLinkedInConnection(row.id)]);
     if (!connection) continue;
+    
     for (const post of data.posts.filter(item => item.status === "Scheduled" && isDue(item.scheduledFor))) {
       try {
         const urn = await publishLinkedInPost(connection, post);

@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+const env = process.env;
 import { NextResponse } from "next/server";
 import { Contact, Idea, Post, Theme, WorkspaceData } from "../../data";
 import { loadWorkspace, saveWorkspace } from "../../../lib/workspace";

@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+const env = process.env;
 import { NextResponse } from "next/server";
 import { getLinkedInConnection } from "../../../../../lib/linkedin";
 import { decryptToken } from "../../../../../lib/token-crypto";

@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+const env = process.env;
 
 async function encryptionKey() {
   if (!env.TOKEN_ENCRYPTION_KEY || env.TOKEN_ENCRYPTION_KEY.length < 24) {

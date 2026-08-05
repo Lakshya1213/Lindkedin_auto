@@ -2,6 +2,8 @@
 
 import { ChangeEvent, FormEvent, useEffect, useMemo, useState, useRef } from "react";
 import { Contact, Idea, Identity, Post, Theme, WorkspaceData, seedWorkspace } from "./data";
+import { LandingPage } from "./landing-page";
+import { ChatbotWidget } from "./chatbot-widget";
 
 type Tab = "Overview" | "Strategy" | "Content" | "Calendar" | "Performance" | "Contacts" | "Knowledge" | "Settings" | "Create";
 
@@ -9,6 +11,7 @@ type IntegrationStatus = {
   appConfigured: boolean; encryptionConfigured: boolean; connected: boolean; expired: boolean;
   memberName: string | null; memberUrn: string | null; organizationUrn: string | null;
   scopes: string[]; expiresAt: number | null; apiVersion: string; openaiConfigured: boolean; openaiModel: string;
+  memberPicture?: string | null;
 };
 
 const navItems: { label: Tab; mark: string }[] = [
@@ -233,6 +236,7 @@ function Overview({ data, setTab, approvePost, requestRevision, userName, weekOf
   return (
     <div className="page-stack overview-page">
       <section className="welcome-row">
+        {/* Good morning, Aditi */}
         <div><h2>Good morning, {firstName}.</h2><p>Your content engine is on track. {pending.length === 0 ? "No posts" : pending.length === 1 ? "One post" : `${pending.length} posts`} need your review.</p></div>
         <WeekSelector weekOffset={weekOffset} setWeekOffset={setWeekOffset} />
       </section>
@@ -893,6 +897,26 @@ export function SignalLayerApp({ user }: { user: { name: string; email: string }
   const [profileOpen, setProfileOpen] = useState(false);
   const [toast, setToast] = useState("");
   const [loaded, setLoaded] = useState(false);
+  const [isDemoMode, setIsDemoMode] = useState(false);
+
+  const mockIntegration: IntegrationStatus = {
+    appConfigured: true,
+    encryptionConfigured: true,
+    connected: true,
+    expired: false,
+    memberName: "Alex Carter",
+    memberUrn: "urn:li:member:12345",
+    organizationUrn: "urn:li:organization:67890",
+    scopes: ["w_member_social", "rw_organization_admin"],
+    expiresAt: Date.now() + 86400000,
+    apiVersion: "2026-07",
+    openaiConfigured: true,
+    openaiModel: "gpt-4o",
+    memberPicture: null,
+  };
+
+  const activeIntegration = isDemoMode ? mockIntegration : integration;
+
   const extractNameFromUrl = (url: string) => {
     try {
       const segments = new URL(url).pathname.split('/').filter(Boolean);
@@ -902,7 +926,7 @@ export function SignalLayerApp({ user }: { user: { name: string; email: string }
       return "Aditi Gupta";
     }
   };
-  const userName = integration?.memberName || user?.name?.split("@")[0] || (data.workspace.founderLinkedInUrl ? extractNameFromUrl(data.workspace.founderLinkedInUrl) : "Aditi Gupta");
+  const userName = activeIntegration?.memberName || user?.name?.split("@")[0] || (data.workspace.founderLinkedInUrl ? extractNameFromUrl(data.workspace.founderLinkedInUrl) : "Aditi Gupta");
 
   const refreshIntegration = async () => { try { const response = await fetch("/api/integrations/linkedin"); if (response.ok) setIntegration(await response.json() as IntegrationStatus); } catch { /* status remains unavailable */ } };
   useEffect(() => { Promise.all([fetch("/api/workspace").then(async r => r.ok ? await r.json() as WorkspaceData : Promise.reject()), fetch("/api/integrations/linkedin").then(async r => r.ok ? await r.json() as IntegrationStatus : Promise.reject())]).then(([workspace, status]) => { setData(workspace); setIntegration(status); }).catch(() => undefined).finally(() => setLoaded(true)); }, []);
@@ -969,42 +993,22 @@ export function SignalLayerApp({ user }: { user: { name: string; email: string }
     if (tab === "Calendar") return <Calendar data={data} weekOffset={weekOffset} setWeekOffset={setWeekOffset} unschedulePost={unschedulePost} />;
     if (tab === "Performance") return <Performance data={data} approveRecommendations={approveRecommendations} />;
     if (tab === "Contacts") return <Contacts data={data} updateContact={updateContact} />;
-    if (tab === "Knowledge") return <Knowledge data={data} uploadSource={uploadSource} saveBrief={saveBrief} approveBrief={approveBrief} startOnboarding={() => setOnboarding(true)} integration={integration} setTab={setTab} />;
+    if (tab === "Knowledge") return <Knowledge data={data} uploadSource={uploadSource} saveBrief={saveBrief} approveBrief={approveBrief} startOnboarding={() => setOnboarding(true)} integration={activeIntegration} setTab={setTab} />;
     if (tab === "Create") return <CreatePostPage generateCustomPost={generateCustomPost} generating={generating} />;
-    return <Settings data={data} integration={integration} refreshIntegration={refreshIntegration} configureOrganization={configureOrganization} syncLinkedIn={syncLinkedIn} startOnboarding={() => setOnboarding(true)} />;
-  }, [tab, data, integration, generating, regeneratingThemes, weekOffset]);
+    return <Settings data={data} integration={activeIntegration} refreshIntegration={refreshIntegration} configureOrganization={configureOrganization} syncLinkedIn={syncLinkedIn} startOnboarding={() => setOnboarding(true)} />;
+  }, [tab, data, activeIntegration, generating, regeneratingThemes, weekOffset]);
 
-  if (loaded && !integration?.connected) {
+  if (loaded && !activeIntegration?.connected) {
     return (
-      <div className="login-screen-wrapper" style={{ display: "flex", height: "100vh", alignItems: "center", justifyContent: "center", background: "var(--background, #0a0a0c)", color: "var(--foreground, #f3f4f6)" }}>
-        <div className="panel" style={{ maxWidth: "420px", width: "100%", padding: "40px", textAlign: "center", display: "flex", flexDirection: "column", gap: "24px" }}>
-          <div style={{ display: "flex", justifyContent: "center" }}>
-            <span className="brand-mark" style={{ width: "48px", height: "48px", fontSize: "24px" }}><i /><i /><i /></span>
-          </div>
-          <div>
-            <h2 style={{ fontSize: "24px", fontWeight: "700", marginBottom: "8px" }}>Welcome to SignalLayer</h2>
-            <p style={{ color: "var(--text-muted, #9ca3af)", fontSize: "14px" }}>
-              Connect your professional LinkedIn profile to personalize your content strategy, generate evidence-led posts, and track conversion signals.
-            </p>
-          </div>
-          
-          <button 
-            type="button"
-            className="primary-button full" 
-            style={{ padding: "12px", display: "flex", alignItems: "center", justifyContent: "center", gap: "10px", fontWeight: "600" }}
-            onClick={() => { window.location.href = "/api/integrations/linkedin/start"; }}
-          >
-            <span className="linkedin-mark" style={{ background: "white", color: "#0077b5", width: "20px", height: "20px", borderRadius: "2px", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "12px", fontWeight: "bold" }}>in</span>
-            Sign in with LinkedIn
-          </button>
-          
-          <p style={{ fontSize: "12px", color: "var(--text-muted, #6b7280)" }}>
-            Secure authentication using official LinkedIn API. We never share unapproved profile data.
-          </p>
-        </div>
-      </div>
+      <>
+        <LandingPage 
+          onSignInClick={() => { window.location.href = "/api/integrations/linkedin/start"; }}
+          onExploreDemoClick={() => { setIsDemoMode(true); }}
+        />
+        <ChatbotWidget />
+      </>
     );
   }
 
-  return <div className={`app-shell ${loaded ? "loaded" : ""}`}><Sidebar tab={tab} setTab={setTab} setupProgress={data.workspace.setupProgress} userName={userName} onProfileClick={() => setProfileOpen(true)} profilePicture={integration?.memberPicture ?? null} onCreate={() => setTab("Create")} /><main><AppHeader title={tab} userName={userName} />{current}</main><OnboardingModal open={onboarding || !data.workspace.onboardingComplete} close={() => setOnboarding(false)} data={data} complete={completeOnboarding} /><ProfileModal open={profileOpen} close={() => setProfileOpen(false)} userName={userName} integration={integration} founderLinkedInUrl={data.workspace.founderLinkedInUrl} contactsCount={data.contacts.length} /><EditPostDrawer post={editingPost} close={() => setEditingPost(null)} save={savePostEdit} />{toast && <div className="toast"><span>✓</span>{toast}</div>}</div>;
+  return <><div className={`app-shell ${loaded ? "loaded" : ""}`}><Sidebar tab={tab} setTab={setTab} setupProgress={data.workspace.setupProgress} userName={userName} onProfileClick={() => setProfileOpen(true)} profilePicture={activeIntegration?.memberPicture ?? null} onCreate={() => setTab("Create")} /><main><AppHeader title={tab} userName={userName} />{current}</main><OnboardingModal open={onboarding || !data.workspace.onboardingComplete} close={() => setOnboarding(false)} data={data} complete={completeOnboarding} /><ProfileModal open={profileOpen} close={() => setProfileOpen(false)} userName={userName} integration={activeIntegration} founderLinkedInUrl={data.workspace.founderLinkedInUrl} contactsCount={data.contacts.length} /><EditPostDrawer post={editingPost} close={() => setEditingPost(null)} save={savePostEdit} />{toast && <div className="toast"><span>✓</span>{toast}</div>}</div><ChatbotWidget /></>;
 }

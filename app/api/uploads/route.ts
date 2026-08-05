@@ -1,6 +1,7 @@
-import { env } from "cloudflare:workers";
 import { NextResponse } from "next/server";
 import { getCurrentWorkspaceId, loadWorkspace, recordUpload, saveWorkspace } from "../../../lib/workspace";
+import fs from "fs";
+import path from "path";
 
 export const dynamic = "force-dynamic";
 
@@ -18,11 +19,16 @@ export async function POST(request: Request) {
   const workspaceId = await getCurrentWorkspaceId();
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
   const objectKey = `${encodeURIComponent(workspaceId)}/knowledge/${id}-${safeName}`;
-  const files = (env as unknown as { FILES: R2Bucket }).FILES;
-  await files.put(objectKey, await file.arrayBuffer(), {
-    httpMetadata: { contentType: file.type || "application/octet-stream" },
-    customMetadata: { originalName: file.name, workspaceId },
-  });
+
+  // Save file locally
+  const uploadsDir = path.resolve("./uploads");
+  if (!fs.existsSync(uploadsDir)) {
+    fs.mkdirSync(uploadsDir, { recursive: true });
+  }
+  const targetPath = path.join(uploadsDir, `${id}-${safeName}`);
+  const arrayBuffer = await file.arrayBuffer();
+  fs.writeFileSync(targetPath, Buffer.from(arrayBuffer));
+
   await recordUpload({ id, objectKey, filename: file.name, contentType: file.type || "application/octet-stream", size: file.size }, workspaceId);
 
   const data = await loadWorkspace(workspaceId);
