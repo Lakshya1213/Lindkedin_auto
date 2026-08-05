@@ -1,98 +1,119 @@
-# vinext-starter
+# SignalLayer — AI-Powered LinkedIn Growth & Automation Platform
 
-A clean full-stack starter running on
-[vinext](https://github.com/cloudflare/vinext), with optional Cloudflare D1 and
-Drizzle support.
+SignalLayer is a state-of-the-art, full-stack marketing growth engine that automates organic LinkedIn presence for founders, businesses, and content creators. Built with high performance, edge compatibility, and security in mind, the platform derives explainable strategies from your brand assets, schedules and publishes posts automatically, and uses closed-loop learning to continuously optimize future content.
 
-## Prerequisites
+## 🚀 Key Features
 
-- Node.js `>=22.13.0`
+*   **Website Brand Scanner:** Crawls and analyzes a business website to extract brand voice, visual identity (colors, fonts), and target personas automatically.
+*   **Explainable Strategy Engine:** Generates custom 90-day content pillars and layouts, showing a detailed "Why" card for every single strategic decision.
+*   **Two-Stage Approval Queue:** Prevents generic AI draft generation and keeps costs low by organizing content into "Idea Cards" first. Once approved, the full post (caption, image template, hashtags) is built.
+*   **Official LinkedIn API Integration:** Seamlessly posts content to personal profiles (`memberUrn`) or company pages (`organizationUrn`) via the LinkedIn REST (Restli) API.
+*   **Edge-Ready Token Security:** Encrypts sensitive LinkedIn OAuth access/refresh tokens in a MongoDB database using `AES-GCM` via the edge-compatible **Web Crypto API**.
+*   **ReAct Web Scraping Agent:** Runs an autonomous Python scraping worker using `BeautifulSoup` and `aiohttp` to fetch clean web text, bypass bot blockers, and perform keyword analysis.
+*   **Interactive Onboarding Assistant:** Guides new users through profile setup, target goals, and scheduled posting layouts via an interactive chatbot widget.
 
-## Quick Start
+---
 
+## 🛠️ Tech Stack
+
+### Web Platform (`/linkedin-platform`)
+*   **Framework:** Next.js 16 (App Router / RSCs) running on **Vinext** (Vite-based Next.js compiler for Cloudflare Pages)
+*   **Frontend UI:** React 19, Tailwind CSS, TypeScript
+*   **Database:** MongoDB (Node Native Driver), Drizzle ORM
+*   **APIs & Security:** LinkedIn REST API (v202606), Web Crypto API (`crypto.subtle` AES-GCM)
+
+### Web Scraping Agent (`/Webscraping`)
+*   **Language:** Python 3.11+
+*   **Libraries:** `BeautifulSoup4`, `aiohttp`, `requests`, `chz`
+*   **LLM Integration:** OpenAI Python SDK (compatible with standard endpoints)
+*   **Architecture:** ReAct (Reasoning and Acting) loop with native Function Calling
+
+---
+
+## 📂 Project Structure
+
+```
+├── LinkedIn Automation/
+│   ├── PRODUCT-BRIEF.md                 # Product objectives & market research
+│   ├── MVP-BUILD-PLAN.md                # Scope and specifications for the MVP
+│   ├── Webscraping/                     # Autonomous web research agent (Python)
+│   │   ├── agent.py                     # Agent ReAct loop & function caller
+│   │   ├── browser_tool.py              # Scraper & DuckDuckGo query search tools
+│   │   └── main.py                      # Interactive CLI wrapper
+│   └── linkedin-platform/               # Next.js / Vinext full-stack web application
+│       ├── app/                         # Frontend pages, API routes, components
+│       │   ├── api/                     # LinkedIn API and token exchange handlers
+│       │   ├── signal-layer-app.tsx     # Central dashboard workspace
+│       │   └── landing-page.tsx         # Modern, high-conversion landing page
+│       ├── db/                          # Database connection logic
+│       │   └── mongo.ts                 # MongoDB configuration using ES modules
+│       ├── lib/                         # Encryption and general helpers
+│       │   ├── linkedin.ts              # Restli API publishing functions
+│       │   └── token-crypto.ts          # AES-GCM Web Crypto helper
+```
+
+---
+
+## ⚙️ Setup & Configuration
+
+### 1. Web Platform
+
+First, navigate to the web application directory:
+```bash
+cd linkedin-platform
+```
+
+Create a `.env` file in the root of the `linkedin-platform` directory using the following keys:
+```env
+MONGODB_URI=mongodb://localhost:27017
+MONGODB_DB=linkedin_auto
+
+# LinkedIn OAuth credentials
+LINKEDIN_CLIENT_ID=your_linkedin_client_id
+LINKEDIN_CLIENT_SECRET=your_linkedin_client_secret
+LINKEDIN_REDIRECT_URI=http://localhost:3000/api/integrations/linkedin/callback
+LINKEDIN_API_VERSION=202606
+
+# Encryption key for securing OAuth credentials (minimum 24 characters)
+TOKEN_ENCRYPTION_KEY=your_super_secret_24_char_key_here
+
+# OpenAI configuration
+OPENAI_API_KEY=your_openai_api_key
+OPENAI_MODEL=gpt-4o-mini
+```
+
+Install dependencies and start the local development server:
 ```bash
 npm install
 npm run dev
-npm run build
 ```
 
-This starter does not use `wrangler.jsonc`.
+### 2. Python Web Scraping Agent
 
-## Included Shape
-
-- edit site code under `app/`
-- `.openai/hosting.json` declares optional Sites D1 and R2 bindings
-- `vite.config.ts` simulates declared bindings for local development
-- `db/schema.ts` starts intentionally empty
-- `examples/d1/` contains an optional D1 example surface
-- `drizzle.config.ts` supports local migration generation when needed
-
-## Workspace Auth Headers
-
-OpenAI workspace sites can read the current user's email from
-`oai-authenticated-user-email`.
-
-SIWC-authenticated workspace sites may also receive
-`oai-authenticated-user-full-name` when the user's SIWC profile has a non-empty
-`name` claim. The full-name value is percent-encoded UTF-8 and is accompanied by
-`oai-authenticated-user-full-name-encoding: percent-encoded-utf-8`.
-
-Treat the full name as optional and fall back to email when it is absent:
-
-```tsx
-import { headers } from "next/headers";
-
-export default async function Home() {
-  const requestHeaders = await headers();
-  const email = requestHeaders.get("oai-authenticated-user-email");
-  const encodedFullName = requestHeaders.get("oai-authenticated-user-full-name");
-  const fullName =
-    encodedFullName &&
-    requestHeaders.get("oai-authenticated-user-full-name-encoding") ===
-      "percent-encoded-utf-8"
-      ? decodeURIComponent(encodedFullName)
-      : null;
-
-  const displayName = fullName ?? email;
-  // ...
-}
+Navigate to the agent directory:
+```bash
+cd Webscraping
 ```
 
-## Optional Dispatch-Owned ChatGPT Sign-In
+Create a `.env` file inside `Webscraping/` and configure the OpenAI-compatible endpoint key:
+```env
+LLMAPI_API_KEY=your_actual_llmapi_key
+LLMAPI_MODEL=gpt-4o-mini
+```
 
-Import the ready-to-use helpers from `app/chatgpt-auth.ts` when the site needs
-optional or required ChatGPT sign-in:
+Install dependencies:
+```bash
+pip install -r requirements.txt
+```
 
-- Use `getChatGPTUser()` for optional signed-in UI.
-- Use `requireChatGPTUser(returnTo)` for server-rendered pages that should send
-  anonymous visitors through Sign in with ChatGPT.
-- Use `chatGPTSignInPath(returnTo)` and `chatGPTSignOutPath(returnTo)` for
-  browser links or actions.
-- Pass a same-origin relative `returnTo` path for the destination after sign-in
-  or sign-out. The helper validates and safely encodes it.
-- Mark protected pages with `export const dynamic = "force-dynamic"` because
-  they depend on per-request identity headers.
+Run the agent in interactive mode to test scraping capabilities:
+```bash
+python main.py -i
+```
 
-Dispatch owns `/signin-with-chatgpt`, `/signout-with-chatgpt`, `/callback`, the
-OAuth cookies, and identity header injection. Do not implement app routes for
-those reserved paths. Routes that do not import and call the helper remain
-anonymous-compatible.
+---
 
-SIWC establishes identity only; it does not prove workspace membership. Use the
-Sites hosting platform's access policy controls for workspace-wide restrictions,
-or enforce explicit server-side membership or allowlist checks.
+## 🔒 Security & Compliance
 
-Use SIWC for account pages, user-specific dashboards, saved records, and write
-actions tied to the current ChatGPT user. Leave public content anonymous.
-
-## Useful Commands
-
-- `npm run dev`: start local development
-- `npm run build`: verify the vinext build output
-- `npm test`: build the starter and verify its rendered loading skeleton
-- `npm run db:generate`: generate Drizzle migrations after schema changes
-
-## Learn More
-
-- [vinext Documentation](https://github.com/cloudflare/vinext)
-- [Drizzle D1 Guide](https://orm.drizzle.team/docs/get-started/d1-new)
+*   **OAuth Safety:** All tokens are encrypted using **AES-GCM** before hitting the database. At no point are raw access tokens stored in plaintext.
+*   **LinkedIn Compliance:** All platform posts are published via the **official Graph REST API** using official LinkedIn app permissions, respecting platform rate limits and security boundaries.
