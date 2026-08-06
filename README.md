@@ -1,6 +1,6 @@
-# SignalLayer — AI-Powered LinkedIn Growth & Automation Platform
+# signal_layer — AI-Powered LinkedIn Growth Platform
 
-SignalLayer is a state-of-the-art, full-stack marketing growth engine that automates organic LinkedIn presence for founders, businesses, and content creators. Built with high performance, edge compatibility, and security in mind, the platform derives explainable strategies from your brand assets, schedules and publishes posts automatically, and uses closed-loop learning to continuously optimize future content.
+signal_layer is a state-of-the-art, full-stack marketing growth engine that automates organic LinkedIn presence for founders, businesses, and content creators. Built with high performance, edge compatibility, and security in mind, the platform derives explainable strategies from your brand assets, schedules and publishes posts automatically, and uses closed-loop learning to continuously optimize future content.
 
 ## 🚀 Key Features
 
